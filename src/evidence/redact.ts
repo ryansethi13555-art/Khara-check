@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { formsFor, type CanaryForm } from '../canary/forms.js';
 import { analyze } from '../findings/analyze.js';
@@ -164,9 +164,10 @@ function withholdResidue(run: RunInfo, secrets: Canary[], records: RequestRecord
 
 export function redactBundle(src: string, out: string, opts: RedactOptions = {}): RedactResult {
   if (existsSync(path.join(src, REDACTION_FILE))) throw new Error(`${src} is already a redacted copy. Redact the original folder instead.`);
-  const check = verifyBundle(src);
-  if (!check.ok) {
-    throw new Error(`${src} does not verify (${check.checks.filter((c) => !c.ok).map((c) => c.detail).join('; ')}). Only intact evidence can be redacted.`);
+  // Integrity is required; whether this computer trusts a timestamp authority is not.
+  const failed = verifyBundle(src).checks.filter((c) => !c.ok && !c.name.startsWith('Timestamp'));
+  if (failed.length) {
+    throw new Error(`${src} does not verify (${failed.map((c) => c.detail).join('; ')}). Only intact evidence can be redacted.`);
   }
   if (existsSync(path.join(out, PATHS.manifest))) throw new Error(`${out} already holds an evidence folder. Choose another --out folder.`);
 
@@ -239,6 +240,13 @@ export function redactBundle(src: string, out: string, opts: RedactOptions = {})
     const text = readFileSync(path.join(out, f.path), 'utf8');
     const left = needles.find((nd) => new RegExp(nd.re.source, nd.re.flags).test(text));
     if (left) throw new Error(`${f.path} still contains the ${left.canary.label} (${left.form.label}) after redaction. Delete ${out}; please report this.`);
+  }
+
+  // Timestamps of the original seal still hold for the copy: they prove when the original was sealed.
+  const tdir = path.join(src, 'timestamp');
+  if (existsSync(tdir)) {
+    mkdirSync(path.join(out, 'timestamp'), { recursive: true });
+    for (const f of readdirSync(tdir)) copyFileSync(path.join(tdir, f), path.join(out, 'timestamp', f));
   }
 
   const salts = secrets.map((s) => ({ name: s.name, label: s.label, salt: randomBytes(16).toString('hex') }));

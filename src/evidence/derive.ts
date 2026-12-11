@@ -5,6 +5,7 @@ import { renderReports } from '../report/index.js';
 import type { ReportModel } from '../report/model.js';
 import type { Analysis } from '../types.js';
 import { sha256Hex } from '../util/hash.js';
+import { checkTimestamps } from './timestamp.js';
 import {
   chainEvidence,
   evidenceFiles,
@@ -85,7 +86,7 @@ export interface Verification {
 }
 
 /** Independently re-checks a bundle: integrity first, then the analysis itself. */
-export function verifyBundle(dir: string, opts: { expectedSeal?: string } = {}): Verification {
+export function verifyBundle(dir: string, opts: { expectedSeal?: string; tsaCa?: string } = {}): Verification {
   const checks: Check[] = [];
   const add = (name: string, ok: boolean, detail: string): void => void checks.push({ name, ok, detail });
 
@@ -144,6 +145,9 @@ export function verifyBundle(dir: string, opts: { expectedSeal?: string } = {}):
           : `you supplied ${want}, but this bundle seals to ${seal}`,
     );
   }
+
+  // Trusted timestamps, if any were taken: each must sign this seal (or, for a redacted copy, the original's).
+  for (const t of checkTimestamps(dir, [seal, ...(originalSeal ? [originalSeal] : [])], opts.tsaCa ? { caFile: opts.tsaCa } : {})) add(t.name, t.ok, t.detail);
 
   // 3. The request log is internally chained: no line removed, added or reordered.
   let derived: Derived | undefined;

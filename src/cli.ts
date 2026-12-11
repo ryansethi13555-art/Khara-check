@@ -46,6 +46,10 @@ ${bold('khara-check')} ${TOOL.version}  proves what a website tells other compan
 
   ${bold('khara-check report')} <folder>        rebuild findings and reports from the evidence (no browser needed)
 
+  ${bold('khara-check timestamp')} <folder>     get the seal signed with the time by public timestamp authorities (RFC 3161)
+      --tsa <address>            authority to use (repeatable; default: DigiCert and FreeTSA)
+      verify then checks each answer; add --tsa-ca <cert.pem> if your computer does not trust the authority
+
   ${bold('khara-check redact')} <folder>        make a shareable copy without your own phone number, email or other private values
       --out <folder>             where to write the copy (default: <folder>-redacted)
       --canary <name>            remove this planted value (repeatable; default: every phone and email you supplied)
@@ -69,7 +73,7 @@ function parseArgs(argv: string[]): Args {
   const positional: string[] = [];
   const flags: Record<string, string | true> = {};
   const multi: Record<string, string[]> = {};
-  const takesValue = new Set(['site', 'search', 'email', 'phone-env', 'out', 'seed', 'seal', 'port', 'journey', 'name', 'cdp', 'consent', 'repeat', 'title', 'canary', 'value-env']);
+  const takesValue = new Set(['site', 'search', 'email', 'phone-env', 'out', 'seed', 'seal', 'port', 'journey', 'name', 'cdp', 'consent', 'repeat', 'title', 'canary', 'value-env', 'tsa', 'tsa-ca']);
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i]!;
     if (arg.startsWith('--')) {
@@ -336,11 +340,31 @@ async function importCommand(args: Args): Promise<number> {
 function verify(args: Args): number {
   const dir = args.positional[0];
   if (!dir) throw new Error('Which folder? Example: khara-check verify runs/20261111-120000-my-run');
-  const result = verifyBundle(path.resolve(dir), typeof args.flags.seal === 'string' ? { expectedSeal: args.flags.seal } : {});
+  const result = verifyBundle(path.resolve(dir), {
+    ...(typeof args.flags.seal === 'string' ? { expectedSeal: args.flags.seal } : {}),
+    ...(typeof args.flags['tsa-ca'] === 'string' ? { tsaCa: path.resolve(args.flags['tsa-ca']) } : {}),
+  });
   console.log(`\n${bold('Verifying')} ${dir}\n`);
   console.log(verificationText(result));
   console.log('');
   return result.ok ? 0 : 1;
+}
+
+async function timestampCommand(args: Args): Promise<number> {
+  const dir = args.positional[0];
+  if (!dir) throw new Error('Which folder? Example: khara-check timestamp runs/20270111-redcliffe');
+  const abs = path.resolve(dir);
+  const check = verifyBundle(abs);
+  const broken = check.checks.filter((c) => !c.ok && (c.name === 'Evidence files' || c.name === 'Evidence seal' || c.name === 'Request log chain'));
+  if (broken.length) throw new Error(`the evidence in ${dir} does not match its seal (${broken.map((c) => c.detail).join('; ')}). Refusing to timestamp it.`);
+  const { timestampBundle, DEFAULT_TSAS } = await import('./evidence/timestamp.js');
+  const tsas = args.multi.tsa?.length ? args.multi.tsa : DEFAULT_TSAS;
+  const r = await timestampBundle(abs, tsas);
+  console.log(`\n${bold('Timestamping the seal')}  ${r.seal}\n`);
+  for (const e of r.entries) console.log(`  ✓ ${e.tsa}  ${e.time}`);
+  for (const f of r.failures) console.log(red(`  ✗ ${f.tsa}  ${f.error}`));
+  console.log(dim(`\n  Signed answers saved in ${path.join(dir, 'timestamp')}. Anyone can check them with: khara-check verify ${dir}\n`));
+  return r.entries.length ? 0 : 1;
 }
 
 async function redactCommand(args: Args): Promise<number> {
@@ -413,6 +437,8 @@ async function main(): Promise<number> {
       return report(args);
     case 'redact':
       return redactCommand(args);
+    case 'timestamp':
+      return timestampCommand(args);
     case 'version':
     case '--version':
     case '-v':
