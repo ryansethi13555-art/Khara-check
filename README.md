@@ -161,6 +161,8 @@ Each `{{name}}` is replaced by the planted value. Search terms get a random seve
 * **It sees collectors that hide behind the site's name.** Some sites send data to an address like `events.pharmacy.in` that is really another company's server. Khara Check looks up where the site's own hostnames point when it records a run, and counts an alias for a tracking service as that service. Without that record, it still flags requests shaped like a RudderStack, Segment, Snowplow or server-side Google tagging endpoint, and says the browser cannot see where they go next.
 * **It does not accuse.** Values sent to the site itself are listed separately, as expected. Companies that received a value only because the browser passed on the page address while loading a file (the Referer header) are listed in their own tier. A domain the tool does not recognise whose name is like the site's own (`apollo247.in` on `apollopharmacy.in`) is shown but not counted, with a note to declare it under `site.firstParty` if it belongs to the same owner. A partial match is labelled "in part". A run that was blocked or stopped says so in its headline instead of reading as clean. The report says "in this run", never "always", and lists what it cannot see. Questions under India's Digital Personal Data Protection Act, 2023 are put as questions for the site, not conclusions.
 
+* **It can be shared without exposing the tester.** Logged in tests use a real phone number. `khara-check redact` removes it, in every form the matcher knows, from a copy of the evidence. The copy still shows that a hash of the phone number reached a named company, in which field and when, and it carries the original seal, so a journalist can check it came from the sealed capture while the original stays private.
+
 The full standard of evidence is in [docs/METHOD.md](docs/METHOD.md).
 
 ## Commands
@@ -174,6 +176,7 @@ The full standard of evidence is in [docs/METHOD.md](docs/METHOD.md).
 | `khara-check fleet <list.yaml>` | Runs many journeys and writes one scorecard. |
 | `khara-check compare <folders…>` | Builds a comparison or scorecard from existing evidence folders. |
 | `khara-check verify <folder>` | Checks every fingerprint, the seal and the request log chain, then re-runs the analysis and confirms the findings and reports match. `--seal <hash>` also checks against a seal published earlier. |
+| `khara-check redact <folder>` | Writes a shareable copy without the tester's own phone number, email or other private values (every hashed and encoded form too), carrying the original seal so the copy can be tied to the capture. Images are withheld unless `--keep-images`. |
 | `khara-check report <folder>` | Rebuilds findings and reports from the evidence, for example after an upgrade. Refuses if the evidence no longer matches its seal. |
 
 `npx tsx src/cli.ts` runs any of these from a clone. `npm run build` produces the `khara-check` command itself.
@@ -233,7 +236,7 @@ One run is one observation. Data shared server to server cannot be seen from the
 
 ## Roadmap
 
-See [ROADMAP.md](ROADMAP.md). Next: Android app capture through mitmproxy, trusted timestamps for the seal, and a redaction step for sharing evidence safely.
+See [ROADMAP.md](ROADMAP.md). Next: Android app capture through mitmproxy and trusted timestamps for the seal.
 
 ## Credit
 

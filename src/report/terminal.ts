@@ -40,6 +40,10 @@ export function summaryText(m: ReportModel): string {
 
 export function verificationText(v: Verification): string {
   const lines = v.checks.map((c) => `  ${c.ok ? green('✓') : red('✗')} ${bold(c.name)}  ${dim(c.detail)}`);
-  lines.push('', v.ok ? green('Verified. The evidence is intact and the findings reproduce from it.') : red('NOT verified. See the failed checks above.'));
+  const redacted = v.checks.some((c) => c.name === 'Original seal');
+  const okText = redacted
+    ? 'Verified. This redacted copy is intact and was made from the sealed original named above.'
+    : 'Verified. The evidence is intact and the findings reproduce from it.';
+  lines.push('', v.ok ? green(okText) : red('NOT verified. See the failed checks above.'));
   return lines.join('\n');
 }

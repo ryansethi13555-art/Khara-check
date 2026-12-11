@@ -46,6 +46,12 @@ ${bold('khara-check')} ${TOOL.version}  proves what a website tells other compan
 
   ${bold('khara-check report')} <folder>        rebuild findings and reports from the evidence (no browser needed)
 
+  ${bold('khara-check redact')} <folder>        make a shareable copy without your own phone number, email or other private values
+      --out <folder>             where to write the copy (default: <folder>-redacted)
+      --canary <name>            remove this planted value (repeatable; default: every phone and email you supplied)
+      --value-env <NAME>         also remove the value of this environment variable, e.g. your name (repeatable)
+      --keep-images              copy screenshots too (they are withheld by default: look at them first)
+
 Try it now, entirely on this machine:
   khara-check run journeys/examples/fixture-pharmacy.yaml
 `;
@@ -63,7 +69,7 @@ function parseArgs(argv: string[]): Args {
   const positional: string[] = [];
   const flags: Record<string, string | true> = {};
   const multi: Record<string, string[]> = {};
-  const takesValue = new Set(['site', 'search', 'email', 'phone-env', 'out', 'seed', 'seal', 'port', 'journey', 'name', 'cdp', 'consent', 'repeat', 'title']);
+  const takesValue = new Set(['site', 'search', 'email', 'phone-env', 'out', 'seed', 'seal', 'port', 'journey', 'name', 'cdp', 'consent', 'repeat', 'title', 'canary', 'value-env']);
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i]!;
     if (arg.startsWith('--')) {
@@ -337,10 +343,43 @@ function verify(args: Args): number {
   return result.ok ? 0 : 1;
 }
 
+async function redactCommand(args: Args): Promise<number> {
+  const dir = args.positional[0];
+  if (!dir) throw new Error('Which folder? Example: khara-check redact runs/20270111-loggedin --out shareable/20270111-loggedin');
+  const { redactBundle } = await import('./evidence/redact.js');
+  const src = path.resolve(dir);
+  const out = path.resolve(typeof args.flags.out === 'string' ? args.flags.out : `${src.replace(/\/+$/, '')}-redacted`);
+  const extra = (args.multi['value-env'] ?? []).map((name) => {
+    const value = process.env[name];
+    if (value === undefined) throw new Error(`--value-env ${name}: that environment variable is not set`);
+    return { label: `private value (${name})`, value };
+  });
+  const result = redactBundle(src, out, {
+    ...(args.multi.canary?.length ? { canaries: args.multi.canary } : {}),
+    ...(extra.length ? { extra } : {}),
+    keepImages: args.flags['keep-images'] === true,
+  });
+  const r = result.record;
+  console.log(`\n${bold('Redacted copy written')}  ${path.relative(process.cwd(), out) || out}\n`);
+  for (const x of r.removed) console.log(`  Removed  ${x.label}: ${x.occurrences} places, ${x.formsRemoved} forms looked for`);
+  const withheldFiles = r.files.filter((f) => f.withheld).length;
+  if (withheldFiles) console.log(`  Withheld ${withheldFiles} image ${withheldFiles === 1 ? 'file' : 'files'} (images can show the values; add --keep-images only after looking at them)`);
+  if (r.withheldFields.length) console.log(`  Withheld ${r.withheldFields.length} request ${r.withheldFields.length === 1 ? 'field' : 'fields'} that held a value in a form that cannot be blanked in place`);
+  console.log(`\n  Seal of this copy     ${result.seal}`);
+  console.log(`  Seal of the original  ${r.original.seal}`);
+  console.log(`\n  ${bold('Keep these private.')} Revealing a salt later proves which value was removed:`);
+  for (const s of result.salts) console.log(dim(`    ${s.label}: ${s.salt}`));
+  console.log('');
+  return 0;
+}
+
 function report(args: Args): number {
   const dir = args.positional[0];
   if (!dir) throw new Error('Which folder? Example: khara-check report runs/20261111-120000-my-run');
   const abs = path.resolve(dir);
+  if (existsSync(path.join(abs, 'REDACTION.json'))) {
+    throw new Error(`${dir} is a redacted copy. Its findings come from the original and cannot be rebuilt from it; run report on the original folder.`);
+  }
   // Rebuilding reports also re-seals the folder, so it is only allowed on intact evidence.
   if (existsSync(path.join(abs, 'manifest.json'))) {
     const check = verifyBundle(abs);
@@ -372,6 +411,8 @@ async function main(): Promise<number> {
       return verify(args);
     case 'report':
       return report(args);
+    case 'redact':
+      return redactCommand(args);
     case 'version':
     case '--version':
     case '-v':

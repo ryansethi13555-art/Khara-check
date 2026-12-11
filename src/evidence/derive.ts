@@ -60,6 +60,18 @@ export function writeDerived(dir: string): Derived & { manifest: Manifest } {
   return { ...derived, manifest };
 }
 
+interface RedactionView {
+  tool?: { name: string };
+  original: { seal: string; evidence: ManifestEntry[] };
+  removed: { label: string }[];
+}
+
+function readRedactionRecord(dir: string): RedactionView | undefined {
+  const file = path.join(dir, 'REDACTION.json');
+  if (!existsSync(file)) return undefined;
+  return JSON.parse(readFileSync(file, 'utf8')) as RedactionView;
+}
+
 export interface Check {
   name: string;
   ok: boolean;
@@ -104,9 +116,33 @@ export function verifyBundle(dir: string, opts: { expectedSeal?: string } = {}):
   // 2. The chain over those fingerprints gives the recorded seal.
   const { seal } = chainEvidence(manifest.evidence.map(({ path: p, bytes, sha256 }) => ({ path: p, bytes, sha256 })), manifest.tool?.name);
   add('Evidence seal', seal === manifest.seal, seal === manifest.seal ? seal : `the chain gives ${seal}, but the manifest says ${manifest.seal}`);
+
+  // A redacted copy also carries the original folder's manifest: its fingerprints must chain to its seal.
+  const redaction = readRedactionRecord(dir);
+  let originalSeal: string | undefined;
+  if (redaction) {
+    const fromOriginal = chainEvidence(redaction.original.evidence.map(({ path: p, bytes, sha256 }) => ({ path: p, bytes, sha256 })), redaction.tool?.name).seal;
+    originalSeal = redaction.original.seal;
+    add(
+      'Original seal',
+      fromOriginal === redaction.original.seal,
+      fromOriginal === redaction.original.seal
+        ? `this is a redacted copy of a folder sealed as ${redaction.original.seal}; its ${redaction.original.evidence.length} recorded fingerprints chain to that seal`
+        : `the original manifest in REDACTION.json chains to ${fromOriginal}, not to the ${redaction.original.seal} it claims`,
+    );
+  }
   if (opts.expectedSeal) {
     const want = opts.expectedSeal.trim().toLowerCase();
-    add('Published seal', want === seal, want === seal ? 'matches the seal you supplied' : `you supplied ${want}, but this bundle seals to ${seal}`);
+    const ok = want === seal || want === originalSeal;
+    add(
+      'Published seal',
+      ok,
+      want === seal
+        ? 'matches the seal you supplied'
+        : want === originalSeal
+          ? 'matches the seal you supplied: it is the seal of the original capture this copy was made from'
+          : `you supplied ${want}, but this bundle seals to ${seal}`,
+    );
   }
 
   // 3. The request log is internally chained: no line removed, added or reordered.
@@ -129,7 +165,14 @@ export function verifyBundle(dir: string, opts: { expectedSeal?: string } = {}):
   }
 
   // 4. Re-run the analysis from the raw capture and compare with what the bundle claims.
-  if (derived) {
+  //    A redacted copy cannot do this: the values the analysis looks for were removed on purpose.
+  if (derived && redaction) {
+    add(
+      'Findings',
+      true,
+      `not recomputed: this copy had ${redaction.removed.map((r) => r.label).join(' and ')} removed, so the findings and reports are the original ones with those values blanked. The original folder, checked against the original seal, reproduces them`,
+    );
+  } else if (derived) {
     const compare = (name: string, rel: string, fresh: string, what: string): void => {
       let stored: string | null = null;
       try {

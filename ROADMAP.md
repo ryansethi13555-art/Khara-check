@@ -12,6 +12,7 @@ Khara Check is maintained by Khara Index. This page says what works, what we dec
 * Sealed evidence folders: a hash-chained request log, a manifest and one seal; `verify` re-runs the analysis and reproduces both reports byte for byte.
 * Three ways to test sites that block automation, none of which disguise it: handoff to a person at a bot check, listen-only `attach`, and `import` of a HAR file.
 * Consent testing (banner ignored, "Reject all", "Accept all"), repeat counts, and a scorecard across many sites.
+* `redact`: a shareable copy without the tester's own phone number, email or other private values, in every form the matcher knows, tied to the original seal (added December 2026).
 * Detection of collectors behind the site's own address (DNS aliases recorded at capture time, and RudderStack, Segment, Snowplow and server-side Google tagging shapes), a separate tier for Referer-only receipts, and honest headlines for runs that stop.
 
 ## Field tested
@@ -30,6 +31,5 @@ On 22 November 2026 Khara Check was run, logged out with invented searches, on e
 
 1. **Android apps.** Read mitmproxy flow files as a capture source, with decoders for app SDK traffic (Firebase and GA4 for apps, AppsFlyer, CleverTap, MoEngage, Branch, Adjust, Facebook app events). Apps that pin certificates are reported as "could not inspect", not bypassed.
 2. **Trusted timestamps.** An optional RFC 3161 timestamp of the seal from a free public authority, so the date of a capture can be proven without publishing the evidence.
-3. **Redaction.** `khara-check redact` removes the tester's own identifiers from a folder before it is shared, while keeping the proof checkable.
-4. **More decoders.** Microsoft UET, TikTok, LinkedIn and Snap field meanings.
-5. **Product pages as well as searches.** Many sites send the address and title of the page a customer opens. A way to plant a unique page, or to watch named pages, would extend the proof beyond what is typed.
+3. **More decoders.** Microsoft UET, TikTok, LinkedIn and Snap field meanings.
+4. **Product pages as well as searches.** Many sites send the address and title of the page a customer opens. A way to plant a unique page, or to watch named pages, would extend the proof beyond what is typed.
