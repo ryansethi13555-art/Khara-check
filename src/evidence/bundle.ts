@@ -33,7 +33,8 @@ export const PATHS = {
 } as const;
 
 const EVIDENCE_DIRS = ['capture', 'screenshots', 'snapshots', 'handoffs'];
-const EVIDENCE_ROOT_FILES = [PATHS.journey, PATHS.run, PATHS.canaries];
+// REDACTION.json exists only in a redacted copy, where it is sealed with the rest of the evidence.
+const EVIDENCE_ROOT_FILES = [PATHS.journey, PATHS.run, PATHS.canaries, 'REDACTION.json'];
 export const DERIVED_FILES = [PATHS.findings, PATHS.reportHtml, PATHS.reportMd];
 
 export const LOG_GENESIS = sha256Hex('khara-check request log v1');
